@@ -1,0 +1,265 @@
+> Copied automatically from [docs/roadmap.md](https://github.com/Berman510/wintelefluxana/blob/master/docs/roadmap.md) at 7601c8a. Edit the file in the repository: changes made here are overwritten.
+
+# Roadmap
+
+The working plan for wintelefluxana: what is next, what is done, and ideas for later. Work from
+**Next up** top to bottom; when something lands, update its row below and move it out of Next up.
+New ideas go to [Future ideas](#future-ideas) with a one-line reason.
+
+It started from the production-readiness review of 2026-12-07 (sections 1-18 of the status tables
+below follow that review's numbering). A second review on 2026-12-08 (through commit `00d115a`)
+set the current priority: **stabilise before adding features**. Its findings are tracked in
+[Second review](#second-review-2026-12-08) with IDs like `R2-2.1`; **Next up** follows its
+execution order (P0 first; P4 must not delay P0-P2).
+
+Legend: **done** (implemented and tested; the note says whether with synthetic data, integration
+tests or physical hardware), **partial** (implemented, not fully validated, or reduced scope; see
+the note), **todo**, **blocked** (needs something not available, see the note).
+
+Last updated: 2026-12-08
+
+## Next up
+
+P0: release readiness
+
+1. R2-1: lifecycle job green on a clean runner (fix in `00d115a`; do not assume it was the only problem).
+2. R2-2.1/2.2/2.3: release queueing (no silently dropped pushes), ordering (an older commit never becomes latest), idempotent draft-then-publish with recovery of partial releases, run-number-based version.
+3. R2-2.4 + R2-12.1: stable `wintelefluxana.zip` asset and a README quick start tested on a clean runner against the real ZIP layout.
+4. R2-2.6: explicit trust checks in the release workflow (repository, branch, SHA, event, required jobs).
+5. Validate the first real GitHub release.
+
+P1: deployment and security correctness
+
+6. R2-3.2/3.3/3.4: manifest inside the recoverable transaction, complete rollback (service account, description, recovery actions, profile, scripts), atomic file replacement.
+7. R2-3.1: local-stack failures roll back or leave a recorded install; lifecycle test for it.
+8. R2-4.x: reparse-point-safe privileged file operations, deletion only of recorded project-owned paths, ACL checks on every file the SYSTEM service runs.
+9. R2-11.1/11.2: pinned secret scanner in CI (repo, generated configs, release staging and extracted ZIP); example sanitisation test.
+10. R2-5.x: verification ignores old log errors, checks the new collector's own data, and checks the important inputs separately.
+11. R2-3.5: every install option persisted and preserved by upgrade/repair.
+
+P2: telemetry and diagnostic correctness
+
+12. R2-6.1-6.7: benchmark coverage from the real sampling interval, GPU selection, no blending of unrelated PresentMon apps, PID-reuse-safe stop, separate session/capture durations, explicit outlier policy, interrupted-session recovery.
+13. R2-7.1-7.4, 7.6: incident query status (failed vs absent), per-source coverage, per-GPU attribution, truncation disclosed, redaction across every export + bundle manifest.
+14. R2-9: Windows event log durability across collector downtime and reboots.
+15. R2-8.x: optional expected-online freshness alerting, per-input failure detection, reset-aware counter deltas, threshold wording, provisioning-file integration test.
+
+HWiNFO prerequisites: **on hold** until the HWiNFO author answers the licensing question (asked 2026-12-08); see [HWiNFO prerequisites](#hwinfo-prerequisites-2026-12-08).
+
+P3 and later: R2-13 performance measurement, R2-14 hardware fixtures with semantic assertions, R2-10 multi-host consistency, R2-11.3/11.4, R2-12.2-12.4, R2-15 hygiene, R2-2.5 provenance; then P4 (comparison dashboard, minidump metadata, more alerts, rebrand review R2-16).
+
+Also still open from before: screenshots (maintainer), a real PresentMon capture, real-hardware performance measurement.
+## Future ideas
+
+| Idea | Why |
+|---|---|
+| Run Telegraf as a virtual service account instead of LocalSystem | Least privilege; needs testing that HWiNFO shared memory and counters stay readable. |
+| Verify the WireView panels with a real device | Reading names are from documentation, not observed. |
+| Test on AMD and Intel GPUs and an Intel CPU | Patterns follow HWiNFO naming, never seen live. |
+| Locale-independent Windows counters (`UseWildcardsExpansion`/counter IDs) | Non-English Windows shows empty Windows-counter panels. |
+| Detect hardware/HWiNFO changes automatically and offer `-Upgrade` | Profiles go stale after a GPU swap or HWiNFO update. |
+| Sign the release ZIP / scripts (Authenticode) | Lets users verify origin, not only integrity. |
+| winget / Scoop package | Easier installs and updates. |
+| PowerShell 7 test leg in CI | Scripts mostly work on 7; not tested there. |
+| Flux / SQL variants of the dashboard | InfluxQL works everywhere today, but 3.x is SQL-first. |
+| Home Assistant sensors/alerts from the same data | Many users already run HA next to InfluxDB. |
+| Synthetic demo dataset for screenshots and docs | Screenshots without exposing a real PC's data. |
+
+## Second review (2026-12-08)
+
+Status of each finding. "Verified" notes say whether the finding was confirmed in the code first.
+
+| ID | Finding | Priority | Status | Notes |
+|---|---|---|---|---|
+| R2-1 | Lifecycle CI job failing | P0 | partial | Run 1: no password for an auth-requiring installer (fixed `00d115a`). Run 2 found a real bug: on the runner, objects made by an elevated admin are owned by the *user*, so `Program Files\wintelefluxana` inherited a `CREATOR OWNER` full-control entry for that user and the install dir check (correctly) refused it. Fix: install folders and every missing parent are created admin-only and owned by Administrators; the check now also checks the owner; an older install's folder recorded in the manifest is repaired. Unit-tested (synthetic, non-elevated locally; nested case runs elevated in CI). Run 3 then reached service creation and found another: Windows PowerShell 5.1 does not escape quotes inside native arguments, so `sc create binPath= "\"...telegraf.exe\" --config ..."` was split apart. `Invoke-Native` now builds the command line itself (`ConvertTo-WindowsArgument`, round-trip-tested against `CommandLineToArgvW`). Also fixed: the integration fixture went stale (>3 min) before the 3.x queries on a slow runner; it is now regenerated per server. Awaiting a green run |
+| R2-2.1 | Release concurrency may drop queued runs | P0 | done | Docs checked 2026-12-08: default queue holds 1 pending run and replaces it; `queue: max` holds 100 (FIFO). Release uses `queue: max`; CI on master has a group per commit (never cancelled or replaced); manual `workflow_dispatch -f ci_run_id=` reconciles anything missed. Real release v2026.12.08.10 (2026-12-08) of c286f02:  three release runs queued behind each other and each ran (none dropped) |
+| R2-2.2 | Out-of-order CI completion could mark an older commit latest | P0 | partial | "latest" set explicitly by git ancestry (`Test-ShouldBeLatest`); scenario tests (out of order, drafts, same-day versions) pass on synthetic history. Real release v2026.12.08.10 (2026-12-08) of c286f02:  set as latest explicitly (the only release so far, so the out-of-order case is still only tested on synthetic history) |
+| R2-2.3 | Release publication not idempotent; tag-count versions can be reused | P0 | done | Version = commit date + CI run number (never reused, same on retry); deterministic build verified byte-identical; draft -> upload -> download-and-hash -> publish; resume/repair/complete/conflict decisions unit-tested; recovery documented in [development](https://github.com/Berman510/wintelefluxana/blob/master/docs/development.md#recovering-a-failed-release). Real release v2026.12.08.10 (2026-12-08) of c286f02:  the CI hash matched the rebuild; the first attempt left a draft (R2-F5), and re-running it took the resume path and published it |
+| R2-2.4 | Stable `wintelefluxana.zip` asset name | P0 | done | Built with identical bytes and its own `.sha256`; README links `releases/latest/download/wintelefluxana.zip`. Real release v2026.12.08.10 (2026-12-08) of c286f02:  `wintelefluxana.zip` (254176 bytes, same as the versioned ZIP) and `.sha256` published; the README quick-start step passed against releases/latest |
+| R2-2.5 | Release payload is a rebuild, not the CI-validated artifact | P3 | partial | Kept the rebuild (no untrusted artifact consumed with write permissions), but the build is deterministic and the release refuses to publish unless its ZIP hash equals the CI package job's tested one. Attestations not added |
+| R2-2.6 | `workflow_run` trust checks | P0 | done | Job `if` checks event, branch, head repository and conclusion before checkout; `Publish-Release.ps1` re-checks repo, head repo, event, branch, SHA, workflow file and every required job via the API (unit-tested); inputs passed through env, checkout without persisted credentials; ran for real on the workflow_run trigger |
+| R2-3.1 | Local stack installed outside the Telegraf transaction | P1 | done | `LocalStack.psm1`: Install-LocalStack.ps1 records what existed and keeps replaced program folders/configs aside instead of deleting them; install.ps1 completes them at commit or undoes the stack on any failure (restore, remove what was new, restart old tasks; data kept). Unit tests on real folders (synthetic, no tasks). Not exercised end to end: CI and lifecycle do not run `-Local` (500 MB Grafana download); needs a real-PC run |
+| R2-3.2 | Manifest written after commit | P1 | partial | Manifest now written inside the transaction (previous kept as `.previous`; restored on rollback only if this run wrote it). A journal (`install-transaction.json`) is written before anything changes and removed on commit or clean rollback; the next run warns about a leftover one. Legacy cleanup, backup pruning and dashboard provisioning after commit only warn. Lifecycle test checks manifest unchanged and no journal after a failed upgrade (CI). Failure injection at each point: todo |
+| R2-3.3 | Rollback does not restore service account, description, recovery actions, profile | P1 | partial | Previous service captured fully (binary, start mode, delayed start, account, description, recovery actions decoded from the registry; decoder unit-tested against real services' values) and restored with `sc`, then re-read: any remaining difference makes the rollback report incomplete (exit 5). A service under a custom account is refused before any change. Hardware profile backed up; files the failed run added are removed. Lifecycle test sets a distinctive description and recovery actions and checks they come back (CI) |
+| R2-3.4 | `Write-RestrictedFile` deletes before writing (not atomic) | P1 | done | `Write-AtomicBytes`: temp file in the same folder (admin-only ACL from creation), flushed write-through, `MoveFileEx` replace; optional backup. Used by `Write-RestrictedFile` (manifest, telegraf.conf) and `Write-Utf8File` (benchmark sessions, profiles); the config-watch state uses `File.Replace` inline. Unit tests: replace, failed replace keeps old content, no temp leftovers, backup (synthetic) |
+| R2-3.5 | Some options (`OutageMinutes`, `NoConfigWatch`, custom Telegraf version...) not persisted | P1 | partial | `-OutageMinutes` and `-NoConfigWatch` were not even install options: added, passed to the config, saved and restored (explicit `-X:$false` overrides). Telegraf version recorded, deliberately not restored (upgrade = pinned). `Repo.Tests` fails if a new install parameter is neither saved+restored nor listed as one-off with a reason. Still todo: an upgrade round-trip in the lifecycle test; a custom `-DataDir` must be passed again to find its manifest |
+| R2-4.1 | Reparse points/junctions in privileged file operations | P1 | partial | `Test-SafeRemovalPath` refuses paths with a junction/link anywhere in their existing ancestry, ADS syntax and `\\?\` prefixes; `Remove-SafePath` deletes without ever entering a link (removes links as links; 5.1's `Remove-Item -Recurse` could delete through a junction). Unit tests with real junctions in a temp folder; symlink case runs where links can be created (elevated CI). Still todo: reparse checks before *writing* (restricted dirs/files) |
+| R2-4.2 | Deletion authorised by path syntax, not recorded ownership | P1 | partial | The installer refuses an existing `-InstallDir`/`-DataDir` holding files it did not create unless the manifest records it as ours (lifecycle test: exit 2, foreign file untouched); uninstall deletes only our names from a folder that also holds foreign files and keeps it (`Get-UnownedEntry`, unit-tested). Local-stack folders: todo |
+| R2-4.3 | ACLs of every file the SYSTEM service runs | P1 | done | `Find-ServiceTrustProblem`: every file/folder in the install and data folders (owner + write-type entries; links reported, not followed) fails the install (rollback); folders above checked for delete/delete-child/permission/ownership rights (warning). Copied files get the admin-only ACL and owner. Unit tests with real ACLs and a junction; lifecycle asserts a real install has no problem; standard Windows ancestors pass on the author's PC |
+| R2-5.1 | Old `telegraf.log` errors can cause a false rollback | P1 | done | `Get-TelegrafLogError` counts only output errors timestamped after this service start (timezone-aware, malformed lines ignored, shared read); unit-tested with a synthetic log. Rotation during verification can only hide errors, not invent them (documented in the function) |
+| R2-5.2 | Verification could be satisfied by another collector's data | P1 | done | Internal statistics tagged `wtf_collector` (constant: no series growth); verification needs this collector's HWiNFO `metrics_gathered` > 0 *and* new HWiNFO data. Integration on InfluxDB 1/2/3: an untagged collector's data is ignored, the tagged marker is found. The success path with real HWiNFO is not run in CI (no HWiNFO on runners) |
+| R2-5.3 | Only `--input-filter cpu` is tested before install | P1 | done | All inputs except exec/execd/internal are gathered once; E! lines parsed per input (`Get-TelegrafTestError`, unit-tested on real Telegraf output); event log failure stops the install, others warn. 11 inputs, 1.3 s, no errors on the author's PC (read-only run) |
+| R2-6.1 | Benchmark coverage assumes 1 s sampling and caps at 100% | P2 | done | Interval recorded at start (`-HwinfoIntervalSec` / manifest / assumed 1 s, noted); coverage = share of polling intervals with data (duplicates cannot hide gaps) plus `largest_gap_s`; CPU temperature as reference (iGPU-only / no GPU temp). Unit tests: 1/2/10 s, mid-session hole, duplicates, empty (synthetic); integration: 100% at 10 s on InfluxDB 1/2/3 |
+| R2-6.2 | Benchmark (and incident) queries assume GPU 0 | P2 | partial | Benchmarks: `-Gpu`, else busiest by load; `ambiguous` flagged with a note; recorded as `gpu_index`/`gpu_selection` (unit-tested; integration on a 1-GPU fixture). Incident reports: still todo (R2-7.3) |
+| R2-6.3 | Sampled FPS can average unrelated PresentMon apps | P2 | done | One app only: `-Game`, else the busiest after the dashboard's exclusion list; `sampled_fps_app` recorded (unit-tested) |
+| R2-6.4 | Stop-Benchmark may kill a reused PID | P2 | done | PresentMon path and start time recorded; stopped only if both match; sessions without a start time are never touched (unit-tested with fake processes) |
+| R2-6.5 | Session vs capture duration conflated (`duration_s`) | P2 | done | `session_duration_s` (wall clock) and `capture_duration_s` (frames); `duration_s` no longer written |
+| R2-6.6 | Frames >= 10 s silently dropped; percentile method undocumented | P2 | done | `-MaxFrameTimeMs` (0 = keep all); `frames_excluded`, `excluded_max_ms`, `frames_invalid` and a note; percentile method and cross-tool caveat in docs/benchmarks.md |
+| R2-6.7 | Interrupted session recovery | P2 | partial | Reboot during a session -> `interrupted`; local record saved atomically before InfluxDB; `synced` flag and `-Resync` (idempotent overwrite); failed telemetry queries listed. Not yet tested end to end with a real reboot/PresentMon crash |
+| R2-6.8 | Dedicated benchmark comparison dashboard | P4 | todo | |
+| R2-7.1 | Failed incident queries look like absent evidence | P2 | done | Every query is named; failures listed in the report/JSON and as a finding; "no anomaly" is never claimed with failed queries (unit-tested) |
+| R2-7.2 | Coverage only from `win_system` | P2 | done | Per source (Telegraf, HWiNFO) at each polling interval from epoch-aligned `GROUP BY time` buckets, with largest gap; headline = lowest (unit-tested; integration on InfluxDB 1/2/3) |
+| R2-7.3 | GPU evidence and limits not attributed per GPU | P2 | done | GPU values per sensor with attribution in evidence/table/JSON; NVIDIA limit and slowdown used only for a uniquely name-matched GPU; sampled FPS from one app (unit + integration) |
+| R2-7.4 | Event/change limits truncate silently | P2 | done | Crash-related events queried separately (limit 1000) so others cannot crowd them out; others 300, changes 100; reaching a limit is reported as a finding (unit-tested) |
+| R2-7.5 | Minidump metadata | P4 | todo | |
+| R2-7.6 | Redaction consistency across md/json/csv/zip; bundle manifest | P2 | done | Same redaction for all outputs (incl. finding titles, GPU attribution, drive serials); leak check over every file before writing (refuses to write); bundle manifest with SHA-256. Integration: synthetic event with host name, user path and IP checked in every bundled file |
+| R2-8.1 | Optional expected-online freshness alerting | P2 | done | `-ExpectOnline`: "Collector offline" (fill(0) over 24 h per host, noData = Alerting); integration: fires for a synthetic PC silent for 40 min, runs on InfluxDB 1/2/3 |
+| R2-8.2 | Per-input failure detection | P2 | done | "Telegraf input failing" (per-input `errors` increases) and "HWiNFO data stopped" (flat `metrics_gathered` of the aliased HWiNFO execd while Telegraf runs; behaviour verified with real Telegraf 1.40.4). Plugin aliases added to the config. Integration: fire for a planted PC, not for the healthy one |
+| R2-8.3 | Remaining proposed alerts | P4 | todo | |
+| R2-8.4 | `spread(metrics_dropped)` not reset-aware | P2 | done | Sum of per-minute `non_negative_difference`; integration: no false alarm on the healthy PC |
+| R2-8.5 | Temperature thresholds presented as universal; sustained-duration semantics | P2 | done | Exact semantics in rule text and docs ("every 30 s window for 3 min, then 2 min"); typical-limit table; per-PC limitation documented |
+| R2-8.6 | Provisioning-file alert path untested | P2 | done | Integration starts Grafana with a provisioned datasource and the generated alert file; all rules load and evaluate |
+| R2-9 | Event log events lost while Telegraf is down (`from_beginning = false`) | P2 | done | `Sync-EventLog.ps1` (inputs.exec, 2 min): record-id state per log, sends events created before the agent started; one shared query definition (EventLog.psm1). Same series and timestamp as win_eventlog verified against real Telegraf 1.40.4 output (37/37 identical; automated test). Unit tests: baseline, continue, cleared log, escaping, agent-start cut-off (real event log). Not yet observed across a real crash/reboot |
+| R2-10.x | Multi-host intervals, thresholds, system drives, dashboard regression when adding a host | P3 | todo | |
+| R2-11.1 | Real secret scanning in CI | P1 | partial | Gitleaks 8.30.1 (pinned SHA-256) in CI: whole git history, the extracted release package and the config generated from it; `--redact` so values never reach logs; `.gitleaks.toml` for narrowly scoped exceptions. Awaiting the first CI run |
+| R2-11.2 | Example sanitisation test | P1 | done | `Repo.Tests`: examples and fixtures use only documentation/loopback/generic-LAN IPs, placeholder host names, no profile/UNC paths, e-mails or serials, credential placeholders in the example config (synthetic checks; generic rules, no list of real identifiers) |
+| R2-11.3 | Screenshot packaging | P3 | todo | |
+| R2-11.4 | SBOM schema validation, dependency classes, image digests | P3 | todo | |
+| R2-12.1 | README extraction path wrong for the versioned top-level folder | P0 | partial | ZIP now extracts to `wintelefluxana/`; README quick start is one copy-paste block ending in that folder, run verbatim by `tests/Test-QuickStart.ps1` in CI against the built ZIP (passes locally) and after publishing against the real URL |
+| R2-12.2 | Badges | P3 | todo | |
+| R2-12.3 | Document the interactive installer | P3 | todo | |
+| R2-12.4 | README claims vs validation | P3 | todo | |
+| R2-13 | Real-world performance and outage testing | P3 | blocked | needs the maintainer's PC and games |
+| R2-14 | More hardware fixtures with semantic assertions | P3 | todo | |
+| R2-15 | Dependabot, branch rules, release recovery doc, test summaries, PS 7 leg | P3 | partial | repo settings applied 2026-12-08: fork-PR approval for all outside contributors, 14-day log retention; release recovery procedure documented |
+| R2-16 | Rebrand readiness review (no rename) | P4 | todo | |
+| R2-F1 | Found by CI: a stale NVIDIA profile (GPU swapped, driver removed, profile from another PC) stopped Telegraf from starting (`nvidia_smi` input) | P1 | done | `startup_error_behavior = "ignore"` on that input; reproduced and verified with Telegraf 1.40.4 and nvidia-smi off PATH; regression test runs the real agent. Install failure messages now quote Telegraf's own error |
+| R2-F2 | Found while testing R2-9: `Watch-ConfigChanges.ps1` failed on every run after the first (`File.Replace` given `$null` as backup path, which PowerShell passes as "") | P1 | done | `[NullString]::Value`; regression test runs the watcher twice (fails on the old code) |
+| R2-F3 | Found by the first automatic release run: the expected "no release yet" HTTP 404 from `gh` was thrown by Windows PowerShell 5.1 (stderr + `Stop`) before it could be handled. The deterministic rebuild before it matched the CI hash | P0 | done | Native calls decide by exit code (local `Continue`); `Invoke-Gh` moved to Release.psm1 and tested with a fake `gh` (fails on the old code); dry run against the real CI run plans `create` |
+| R2-F5 | Found by the second release run (v2026.12.08.10): the 404 fix worked and the draft and its 5 assets were uploaded, but the immediate re-read of the releases list did not show the new draft yet (read-after-write lag; a draft has no tag to look up), so verification failed and the draft was left | P0 | done | Verification re-reads the list up to 7 times, 10 s apart, before failing; a conflict still fails at once. The left-over draft was completed by re-running that release run (the list shows it by then) |
+| R2-F4 | Found while doing R2-5.3: `telegraf --test` exits 0 even when inputs fail (bad counter, rejected event log query, failing exec; checked with Telegraf 1.40.4), so the old check only proved the config parses | P1 | done | Covered by R2-5.3 |
+
+## HWiNFO prerequisites (2026-12-08)
+
+**On hold (2026-12-08):** the maintainer asked the HWiNFO author about licensing and bundling an easy install/setup; nothing here starts until the answer arrives. Detection and guided setup (H-1/H-2/H-7) do not depend on the answer and can be picked up separately if wanted.
+
+From the HWiNFO prerequisite plan. HWiNFO is proprietary (REALiX EULA): never bundled, no license keys,
+never bypass or reset the free version's 12-hour shared-memory limit, never auto-accept its license,
+never uninstalled by our uninstaller.
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| H-1 | Discovery module (`scripts/HWiNFO.Setup.psm1`): uninstall registry, running process path, standard locations, `-HWiNFOPath`, version, signature, shared memory present and fresh, WinGet present; no Win32_Product, no filesystem crawl, reuse the existing shared-memory reader | todo | |
+| H-2 | Wizard integration: launch if not running, explain shared memory, offer locate / official download page / exit; re-check after | todo | |
+| H-3 | `winget install --id REALiX.HWiNFO --exact --source winget --interactive`; never auto-upgrade | blocked | permission requested from the HWiNFO author 2026-12-08; awaiting reply |
+| H-4 | Configuration assistance: only validated keys (`[Settings] SensorsSM=1` documented by the developer); show, consent, back up, change only that, verify, restore on failure; never re-enable expired shared memory | todo | other keys (autostart, sensors-only, polling) must be validated against real HWiNFO versions first |
+| H-5 | Correct user context (elevated admin != gaming user, no/multiple logged-in users, boot before login); no SYSTEM HWiNFO service/task | todo | |
+| H-6 | Non-interactive switches (`-ConfigureHWiNFO`, `-HWiNFOPath`, later `-InstallHWiNFO`); never change third-party apps without explicit consent; `-WhatIf`/`-GenerateOnly` touch nothing | todo | |
+| H-7 | Collector health states: missing, not running, waiting for login, shared memory unavailable/possibly expired/stale, healthy, PresentMon inactive; never claim license expiry as certain | todo | |
+| H-8 | Uninstall leaves HWiNFO, its license and settings untouched; document changes made | todo | already true today (uninstall never touches HWiNFO); needs a test |
+| H-9 | Pester coverage with mocks for every scenario in the plan; no HWiNFO install on public CI | todo | |
+| H-10 | Docs: HWiNFO as an external proprietary prerequisite, links to download/license/EULA, 12-hour limit and Pro | todo | |
+## Findings from inspecting the repo (before changes)
+
+- Passwords/tokens containing `$` were silently corrupted: Telegraf expands `$VAR`/`${VAR}` and turns `$$` into `$`.
+  Verified with Telegraf 1.40.4. Fixed: `ConvertTo-TomlString` escapes `$` as `$$` (tested through Telegraf).
+- The HWiNFO plugin sends every reading **every second** (`-poll_interval`, default 1s), independent of
+  `[agent] interval`. The user's PC: ~410-440 metrics/s, ~24k points/min. The old fixed `metric_buffer_limit = 10000`
+  covered only ~25 s of InfluxDB/network outage.
+- `-GenerateOnly` performed a test write; the install stopped the service and replaced files before validating
+  the new config; the uninstaller deleted `-InstallDir` without path checks; `ProgramData\wintelefluxana` was
+  created with the default (user-writable) ACL; `-ConfigOnly` wrote the Grafana admin password world-readable.
+- `Test-SafeRemovalPath` initially accepted the drive-relative path `C:` (it resolves to the current directory);
+  caught by the new unit tests and fixed.
+- Prompts for missing credentials hung forever when there was no console (scheduled/remote runs); they now
+  fail with exit code 2 and name the flag to pass.
+- `uninstall.ps1 -WhatIf` failed (`Import-Module -WhatIf:$false` is not a valid parameter); fixed.
+- Some old rows in a real database have no `sensorName` tag; `Get-ProfileFromInflux.ps1` now skips them.
+- nvidia-smi in Telegraf 1.40.4 does not report `pcie_link_gen_max`, so the PCIe classifier uses the highest
+  link speed it has observed as its reference instead.
+
+## 1. Installation lifecycle and service isolation
+
+| Item | Status | Notes |
+|---|---|---|
+| 1.1 Namespaced service/paths (`wintelefluxana-telegraf`, `Program Files\wintelefluxana\telegraf`, `ProgramData\wintelefluxana\telegraf`) | done | `-ServiceName`, `-InstallDir`, `-DataDir` override |
+| 1.1 Never take over an unrelated Telegraf | done | ownership = config header written by the generator; foreign `telegraf` service left alone (verified on a real PC with its own Telegraf: uninstall leaves it, install refuses migration with exit 6) |
+| 1.1 Legacy migration | partial | `-MigrateLegacy` (+ `-Force` for a hand-made setup); plan verified with `-WhatIf`; real migration not run here (needs elevation) |
+| 1.2 Versioned install manifest (no secrets) | done | refuses credential fields; newer schema refused; unit tested |
+| 1.2 Safe-path validation before recursive delete | done | unit tested (roots, system/profile dirs and parents, UNC, wildcards, drive-relative, `-Under`) |
+| 1.3 Transactional install + rollback | partial | staging, validation with `telegraf --test`, backup, rollback of files/service/legacy service implemented; not exercised end-to-end (needs elevation) |
+| 1.3 Local stack rollback | partial | previous InfluxDB/Grafana folders kept until the new ones answer; `-ConfigOnly` path tested |
+| 1.4 Modes | partial | install / `-Upgrade` / `-Repair` / `-GenerateOnly` (offline with `-InfluxVersion`) / `-WhatIf` / `-Validate` / uninstall (`-RemoveData`, `-KeepFiles`, `-WhatIf`). Tested: GenerateOnly, WhatIf, error exits 2/6, uninstall WhatIf |
+| Exit codes | done | 0 verified, 10 installed-unverified, 2 params/preflight, 3 InfluxDB, 4 rolled back, 5 rollback incomplete, 6 conflict, 1 other |
+
+## Added during implementation (user requests)
+
+| Item | Status | Notes |
+|---|---|---|
+| Interactive console UI (TUI) for install.ps1 / uninstall.ps1 / setup-influxdb.ps1; flags pre-populate the selections | done | `scripts/Wtf.Tui.psm1` (arrow keys / Space / number keys / Esc; numbered fallback for ISE and hosts without cursor control). Starts with `-Interactive`, or automatically when the required flags are missing and someone is at the console; `-NonInteractive` (install) / redirected input never prompts. Key handling and the install wizard are unit-tested through the fallback; the arrow-key rendering itself still needs a manual check in a real console |
+
+## 2. Security hardening
+
+| Item | Status | Notes |
+|---|---|---|
+| ACL applied before writing secrets (config, backups, staging, grafana.ini) | done | ACL set at file/folder creation (`Write-RestrictedFile`, `New-RestrictedDirectory`); install dir ACL checked before use |
+| ZeroFreeBSTR after SecureString conversion | done | `ConvertFrom-SecureStringPlain` used by all scripts touched so far |
+| TOML/Telegraf escaping of secrets + tests | done | round-trip tests + tests through the real Telegraf parser |
+| Secrets never in error messages / manifest / generated files | done | installer scrubs messages; generated config only has `${INFLUX_PASSWORD}`/`${INFLUX_TOKEN}` placeholders |
+| HTTPS / private CA / warn on plaintext HTTP | done | `-CaCertificate` -> `tls_ca`; warning on http to a non-local host; TLS validation never disabled |
+| Credentials in URLs rejected | done | `Protect-Url` (tested) |
+| Privilege model review + docs | done | [security](https://github.com/Berman510/wintelefluxana/blob/master/docs/security.md) |
+| Centralised dependency metadata (`dependencies.json`), fail-closed verification | done | SHA-256 for every download, Authenticode for signed ones; `-AllowUnpinnedTelegraf` is explicit |
+| Dependency update process doc | done | [development](https://github.com/Berman510/wintelefluxana/blob/master/docs/development.md#updating-a-dependency) |
+
+## 3. Collector health
+
+| Item | Status | Notes |
+|---|---|---|
+| `inputs.internal` (agent/write/gather), field names verified on 1.40.4 | done | |
+| Buffer sizing from sensor count + disk-buffer option | done | `-BufferLimit`, `-OutageMinutes`, `-DiskBuffer`, `-HwinfoInterval` |
+| Dashboard health row (fresh / stale / missing, last seen, coverage, drops, buffer fill, gaps, uptime) | done | queries validated against a real InfluxDB 1.13; reads "not collected" on PCs whose collector predates `inputs.internal` |
+| Durability documentation | done | [operations](https://github.com/Berman510/wintelefluxana/blob/master/docs/operations.md) |
+| Install verification: verified vs unverified, optional read credential, timeout | partial | implemented; not run end-to-end here |
+
+## 4. Hardware discovery and dashboards
+
+| Item | Status | Notes |
+|---|---|---|
+| Profile schema v1 + validation + migration | done | v0 -> v1 tested on a real legacy profile (sanitised fixture) |
+| Shared-memory reader hardening | done | whole mapping copied once; signature/size/count/offset checks; stale data refused (`-MaxAgeSeconds`) |
+| PresentMon states + `-PresentMon` override | done | active / inactive / unavailable; `-PresentMon` on install and dashboard |
+| Multi-GPU (GPU variable, nvidia-smi index mapping) | done | `$gpu` variable, `${gpu:regex}` filters, nvidia-smi grouped by index; PCIe health tagged per GPU |
+| Hardware limit lines (power limit, slowdown temperature, total VRAM) | done | from nvidia-smi |
+| Multi-host merging / auto-discovery | done | `Get-ProfileFromInflux.ps1 -AllHosts` builds a schema-v1 profile per host (same builder as local discovery); tested on two real hosts |
+| Profile redaction for sharing (`-Redact`) | done | drive serials and computer names |
+| Dashboard maintainability | done | `scripts/DashboardKit.psm1` (panel builders, layout, duplicate-id check) |
+
+## 5. PCIe classification
+
+| Item | Status | Notes |
+|---|---|---|
+| Timestamp-aware, per-GPU, conservative categories | done | under load / link transition / low load / unclassified; counter resets and out-of-order points handled |
+| Synthetic tests through real Telegraf | done | 11 scenarios in `tests/fixtures/pcie` |
+
+## 6-10. Queries, alerting, benchmarks, change tracking, incidents
+
+| Item | Status | Notes |
+|---|---|---|
+| 6 Query correctness review | partial | sampled lows labelled; every query run against a real InfluxDB for two hosts (0 errors); fill(0) only on the gap panel |
+| 6.4 WireView wording/safety disclaimers | done | |
+| 7 Optional Grafana alert provisioning | done | `scripts/New-GrafanaAlerts.ps1` (9 rules, per-host, no-data = OK; API push or provisioning file); every rule query run on InfluxDB 1/2/3; pushed to Grafana 13.3.2 and evaluated without errors; a planted GPU driver event fires its alert; [docs](https://github.com/Berman510/wintelefluxana/blob/master/docs/alerting.md). File path not exercised yet |
+| 8 Benchmark sessions + comparison dashboard + exports | partial | `Start-/Stop-/Get-/Compare-Benchmark.ps1`, `scripts/Benchmark.psm1`; exact statistics from a PresentMon CSV (unit-tested with synthetic captures), sampled values from HWiNFO; telemetry summary queried from a real InfluxDB; config snapshot per session; exports csv/json/md; "Benchmark sessions" table on the dashboard. Not yet run with a real PresentMon capture |
+| 9 Config change tracking + Add-Annotation | done | `Watch-ConfigChanges.ps1` runs as a Telegraf `inputs.exec` every 10 min (verified through Telegraf 1.40.4); `Add-Annotation.ps1`; snapshot comparison and line protocol unit-tested; [docs](https://github.com/Berman510/wintelefluxana/blob/master/docs/annotations.md) |
+| 10 Incident reports, evidence vs inference, redaction, bundle | done | `Get-IncidentReport.ps1` + rules in `scripts/Incident.psm1` (unit-tested); run against a real InfluxDB with `-Redact -Bundle`; [docs](https://github.com/Berman510/wintelefluxana/blob/master/docs/incidents.md) |
+
+## 11-12. Tests, CI, releases
+
+| Item | Status | Notes |
+|---|---|---|
+| Pester suite + fixtures | partial | `tests/Invoke-Tests.ps1`; 130 passing (PCIe classifier, TOML and line protocol through Telegraf, safe paths, manifest, profiles, redaction, TUI, snapshots, frame-time statistics, incident rules, doc links and anchors, JSON, dependency pins, generated dashboard structure) |
+| PSScriptAnalyzer | done | `PSScriptAnalyzerSettings.psd1` (exclusions explained); 0 errors, 2 known false-positive warnings |
+| JSON/TOML/YAML validation | done | every JSON parsed in `tests/Repo.Tests.ps1`; TOML through Telegraf; YAML (`yq`) and compose (`docker compose config`) in CI |
+| Integration tests (InfluxDB 1/2/3, Grafana) | done | `tests/Invoke-Integration.ps1`: 110 dashboard queries with 0 errors on 1.13/2.10/3.12 and through Grafana, incident report, benchmark telemetry, annotations, alerts (29 steps) |
+| GitHub Actions CI | partial | `.github/workflows/ci.yml`: unit+lint, integration, install lifecycle (`tests/Invoke-Lifecycle.ps1`), package smoke test, compose validation and a live 1.x stack; actions pinned by SHA, read-only permissions. Not yet seen running |
+| Automatic releases (CalVer, ZIP, checksums, SBOM, notes, smoke test) | partial | `.github/workflows/release.yml` + `tools/Build-Release.ps1` (allowlist, VERSION, sha256, CycloneDX SBOM, notes); local build + smoke test pass; first real release pending |
+
+## 13-15. Deployment, performance, docs
+
+| Item | Status | Notes |
+|---|---|---|
+| Docker Compose examples | partial | `deploy/influxdb1`, `2`, `3` with provisioned datasource; images checked against `dependencies.json` by a test; validated and started in CI (not runnable here: no Docker) |
+| Performance measurement procedure | done | [performance](https://github.com/Berman510/wintelefluxana/blob/master/docs/performance.md); the measurement itself is in Next up |
+| README restructure, release download instructions, architecture diagram | done | README is an overview; details in `docs/` |
+| CONTRIBUTING / SECURITY / templates | done | issue forms: bug, hardware compatibility, feature |
+| Screenshots | blocked | need the maintainer's Grafana; list in [screenshots](https://github.com/Berman510/wintelefluxana/blob/master/docs/screenshots.md) |
