@@ -1,4 +1,4 @@
-> Copied automatically from [docs/roadmap.md](https://github.com/Berman510/wintelefluxana/blob/master/docs/roadmap.md) at cf0149e. Edit the file in the repository: changes made here are overwritten.
+> Copied automatically from [docs/roadmap.md](https://github.com/Berman510/wintelefluxana/blob/master/docs/roadmap.md) at cb80688. Edit the file in the repository: changes made here are overwritten.
 
 # Roadmap
 
@@ -48,7 +48,7 @@ HWiNFO prerequisites: **implemented** (H-1 to H-10). Real PC, 2026-12-08: WinGet
 
 P3 and later: R2-13 performance measurement, R2-14 hardware fixtures with semantic assertions, R2-10 multi-host consistency, R2-11.3/11.4, R2-12.2-12.4, R2-15 hygiene, R2-2.5 provenance; then P4 (comparison dashboard, minidump metadata, more alerts, rebrand review R2-16).
 
-Also still open from before: screenshots (maintainer), a real PresentMon capture, real-hardware performance measurement.
+Also still open from before: real-hardware performance measurement (running). Done 2026-12-08: dashboard screenshots from a real PC (3DMark session with real PresentMon data, a staged 3-minute InfluxDB outage).
 
 Requested 2026-12-08 (maintainer):
 
@@ -373,4 +373,4 @@ never uninstalled by our uninstaller.
 | Performance measurement procedure | done | [performance](https://github.com/Berman510/wintelefluxana/blob/master/docs/performance.md); the measurement itself is in Next up |
 | README restructure, release download instructions, architecture diagram | done | README is an overview; details in `docs/` |
 | CONTRIBUTING / SECURITY / templates | done | issue forms: bug, hardware compatibility, feature |
-| Screenshots | blocked | need the maintainer's Grafana; list in [screenshots](https://github.com/Berman510/wintelefluxana/blob/master/docs/screenshots.md) |
+| Screenshots | done (2026-12-08) | overview, gaming, GPU, PCIe, collector health during an outage, install wizard; still missing in [screenshots](https://github.com/Berman510/wintelefluxana/blob/master/docs/screenshots.md): WireView, benchmark comparison, incident correlation |
