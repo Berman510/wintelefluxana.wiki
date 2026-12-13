@@ -1,4 +1,4 @@
-> Copied automatically from [docs/roadmap.md](https://github.com/Berman510/wintelefluxana/blob/master/docs/roadmap.md) at 80a8d55. Edit the file in the repository: changes made here are overwritten.
+> Copied automatically from [docs/roadmap.md](https://github.com/Berman510/wintelefluxana/blob/master/docs/roadmap.md) at 5359298. Edit the file in the repository: changes made here are overwritten.
 
 # Roadmap
 
@@ -20,8 +20,9 @@ Last updated: 2026-12-12 (1.12.2).
    never offers to remove it.
 2. **Keep the pinned downloads current.** Dependabot reads only the Actions and Compose files, not
    `src/dependencies.json` (Telegraf, InfluxDB, Grafana, the HWiNFO plugin, PresentMon, Gitleaks).
-   A weekly workflow that compares each pin with its latest upstream release and opens a pull
-   request (hash verified; CI decides).
+   The weekly **Security** workflow already reports known vulnerabilities, changed downloads and
+   newer upstream releases ([security scanning](https://github.com/Berman510/wintelefluxana/blob/master/docs/security-scanning.md)). Left: proposing an update
+   as a pull request (hash verified; never merged automatically).
 3. **A Canvas view of the PC: prototype first** (its own release, only if the prototype is worth
    it). Grafana's built-in Canvas panel, with the PC laid out spatially (CPU, GPU, memory, drives,
    fans, WireView) and live values linking to the detailed panels. First a hand-built prototype in
